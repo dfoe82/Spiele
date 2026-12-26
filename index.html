@@ -193,6 +193,13 @@ table{border-collapse:collapse;width:100%}
 .tu-ctl{display:grid;grid-template-columns:2fr 1fr 1fr 56px;gap:8px;margin-bottom:14px}
 .tu-ctl button{padding:15px 4px;font-weight:700}
 .tu-ctl button.primary{font-size:18px}
+.tu-sub{font-size:13px;font-weight:700;margin:12px 0 6px}
+.tu-tracks{display:flex;flex-direction:column;gap:6px}
+.tu-track{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:12px;padding:4px 4px 4px 0}
+.tu-track.on{border-color:var(--accent);background:var(--accent2)}
+.tu-track .nm{flex:1;min-width:0;background:none;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.tu-track label{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--muted)}
+.tu-track input{width:58px;flex:0 0 58px;padding:6px;font-size:14px}
 .tu-live{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px 12px;margin-bottom:10px;display:flex;flex-direction:column;gap:8px}
 /* Dart */
 .dt-head{text-align:center;color:var(--muted);font-size:14px;margin-bottom:10px}
@@ -1008,7 +1015,7 @@ function tuCreate(){
   const T=tuBuild(t);S.tournaments=S.tournaments||[];S.tournaments.push(T);tuSave();
   view={name:'tview',id:T.id,tab:'plan'};render();window.scrollTo(0,0);
 }
-function tuOpen(id){tuPick=null;tuMsg='';view={name:'tview',id,tab:'plan'};render();window.scrollTo(0,0)}
+function tuOpen(id){tuAllStop();tuPick=null;tuMsg='';view={name:'tview',id,tab:'plan'};render();window.scrollTo(0,0)}
 function tuDel(id){const T=S.tournaments.find(x=>x.id===id);if(!confirm(`Turnier „${T.name}“ löschen?`))return;S.tournaments=S.tournaments.filter(x=>x.id!==id);tuSave();render()}
 function tuRename(i){const T=tuCur(),v=prompt('Name ändern',T.teams[i]);if(v&&v.trim()){T.teams[i]=v.trim().slice(0,30);tuSave();render()}}
 
@@ -1053,13 +1060,14 @@ function tuTimerOpen(slot){
 }
 function tuGo(){
   const c=tuCur().clock;tuAudio();
-  if(c.running){c.left=tuLeft(c);c.running=false}
+  tuPrevStop();
+  if(c.running){c.left=tuLeft(c);c.running=false;tuAllStop()}
   else{if(c.left<=0)return;c.endAt=Date.now()+c.left*1000;c.running=true;tuLastSec=null;try{navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{})}catch(e){}}
   tuSave();render();
 }
-function tuAddTime(sec){const c=tuCur().clock;if(c.running)c.endAt=Math.max(Date.now(),c.endAt+sec*1000);else c.left=Math.max(0,c.left+sec);tuLastSec=null;tuSave();render()}
-function tuResetClock(){const c=tuCur().clock;c.running=false;c.left=c.total;tuLastSec=null;tuSave();render()}
-function tuMute(){S.tuMute=!S.tuMute;save();render()}
+function tuAddTime(sec){tuMusicStop();tuRiseStop();const c=tuCur().clock;if(c.running)c.endAt=Math.max(Date.now(),c.endAt+sec*1000);else c.left=Math.max(0,c.left+sec);tuLastSec=null;tuSave();render()}
+function tuResetClock(){tuAllStop();const c=tuCur().clock;c.running=false;c.left=c.total;tuLastSec=null;tuSave();render()}
+function tuMute(){S.tuMute=!S.tuMute;tuAllStop();save();render()}
 function tuLive(id,s,d){const m=tuM(tuCur(),id);m['l'+s]=Math.max(0,Math.min(99,(m['l'+s]||0)+d));if(m.la!==m.lb)m.lpen=null;tuSave();render()}
 function tuLivePen(id,s){const m=tuM(tuCur(),id);m.lpen=s;tuSave();render()}
 function tuTakeOver(){
@@ -1069,13 +1077,211 @@ function tuTakeOver(){
   ms.forEach(m=>{m.sa=m.la||0;m.sb=m.lb||0;m.pen=m.stage==='ko'&&m.sa===m.sb?m.lpen:null});
   T.clock=null;tuSave();tuFlash(`Ergebnisse von Runde ${slot+1} gespeichert.`);view={name:'tview',id:T.id,tab:'plan'};render();window.scrollTo(0,0);
 }
+/* Musik in der letzten Minute */
+const tuHz=n=>440*2**((n-69)/12);
+const tuN={
+  noise:null,
+  nb(ac){if(!this.noise||this.noise.sampleRate!==ac.sampleRate){const b=ac.createBuffer(1,Math.floor(ac.sampleRate*.6),ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;this.noise=b}return this.noise},
+  env(ac,dest,t,a,d,v){const g=ac.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+a);g.gain.exponentialRampToValueAtTime(.0001,t+a+d);g.connect(dest);return g},
+  tone(ac,dest,t,type,f,dur,v,f2){const o=ac.createOscillator(),g=this.env(ac,dest,t,.004,dur,v);o.type=type;o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+dur);o.connect(g);o.start(t);o.stop(t+dur+.05)},
+  kick(ac,d,t,v=.9){const o=ac.createOscillator(),g=this.env(ac,d,t,.002,.24,v);o.frequency.setValueAtTime(150,t);o.frequency.exponentialRampToValueAtTime(45,t+.16);o.connect(g);o.start(t);o.stop(t+.3)},
+  hit(ac,d,t,hp,dur,v){const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=this.env(ac,d,t,.001,dur,v);s.buffer=this.nb(ac);f.type='highpass';f.frequency.value=hp;s.connect(f);f.connect(g);s.start(t,Math.random()*.3);s.stop(t+dur+.05)},
+  snare(ac,d,t,v=.5){this.hit(ac,d,t,1200,.16,v);this.tone(ac,d,t,'triangle',190,.08,v*.6)},
+  hat(ac,d,t,v=.16){this.hit(ac,d,t,7000,.04,v)},
+  tom(ac,d,t,f,v=.7){this.tone(ac,d,t,'sine',f,.26,v,f*.5)},
+  clap(ac,d,t,v=.4){[0,.012,.024].forEach(o=>this.hit(ac,d,t+o,1500,.09,v*.7))},
+  sweep(ac,d,t,dur,v){const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();s.buffer=this.nb(ac);s.loop=true;f.type='bandpass';f.Q.value=2;f.frequency.setValueAtTime(400,t);f.frequency.exponentialRampToValueAtTime(7000,t+dur);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(v,t+dur*.9);g.gain.exponentialRampToValueAtTime(.0001,t+dur);s.connect(f);f.connect(g);g.connect(d);s.start(t);s.stop(t+dur+.05)}
+};
+const TU_HYM=[[60,64,67],[59,62,67],[57,60,64],[57,60,65]];
+const TU_HYM_MEL=[76,null,79,81,79,null,76,74,72,null,74,76,null,74,72,null,76,null,79,81,83,null,81,79,77,null,76,74,null,72,74,null];
+const TU_PUMP=[[62,65,69],[58,62,65],[60,65,69],[60,64,67]];
+const TU_CH=[[57,60,64],[53,57,60],[55,60,64],[55,59,62]];
+const TU_TRACKS={
+  hymne:{name:'Mitklatsch-Hymne',bpm:120,rise:16,final:12,play(ac,d,t,st,e){
+    const b=st%16,ch=TU_HYM[Math.floor(st/16)%4];
+    if(b%4===0)tuN.kick(ac,d,t,.85);
+    if(b===4||b===12||(e>=50&&b%4===0))tuN.clap(ac,d,t,.45);
+    if(b%4===2)tuN.hat(ac,d,t,.12);
+    if(b===0||b===8)ch.forEach(n=>{tuN.tone(ac,d,t,'sawtooth',tuHz(n),.45,.025);tuN.tone(ac,d,t,'triangle',tuHz(n+12),.35,.03)});
+    if(b%4===0)tuN.tone(ac,d,t,'triangle',tuHz(ch[0]-24),.3,.14);
+    if(b%2===0){const n=TU_HYM_MEL[(st/2|0)%32];if(n)tuN.tone(ac,d,t,'square',tuHz(n),.2,.05)}
+  }},
+  pump:{name:'Elektro-Pump',bpm:128,rise:18,final:12,play(ac,d,t,st,e){
+    const b=st%16,bar=Math.floor(st/16),ch=TU_PUMP[bar%4],dt=60/(128+(e/60)*18)/4;
+    if(b%4===0)tuN.kick(ac,d,t,.95);
+    if(b%4===2){tuN.tone(ac,d,t,'sawtooth',tuHz(ch[0]-24),.13,.11);tuN.hit(ac,d,t,6000,.12,.12)}
+    if(b===4||b===12)tuN.clap(ac,d,t,.4);
+    if([0,6,10].includes(b))[[0,12],[2,12],[1,12]][[0,6,10].indexOf(b)].forEach(o=>tuN.tone(ac,d,t,'triangle',tuHz(ch[o===12?0:o]+(o===12?24:12)),.16,.045));
+    if(bar%4===3&&b===0)tuN.sweep(ac,d,t,dt*16,.12);
+    if(e>=50){tuN.hat(ac,d,t,.08);if(b%2===1)tuN.snare(ac,d,t,.12+(e-50)/10*.25)}
+  }},
+  stadion:{name:'Stadion-Hymne',bpm:126,rise:14,final:10,play(ac,d,t,st,e){
+    const b=st%16,ch=TU_CH[Math.floor(st/16)%4];
+    if(b%4===0)tuN.kick(ac,d,t);
+    if(b===4||b===12)tuN.snare(ac,d,t,.45);
+    if(b%4===2||(e>=50&&b%2===1))tuN.hat(ac,d,t);
+    if([0,3,6,10,12].includes(b))ch.forEach(n=>tuN.tone(ac,d,t,'sawtooth',tuHz(n+12),.15,.045));
+    if(b%2===0)tuN.tone(ac,d,t,'square',tuHz(ch[0]-12),.12,.07);
+  }},
+  arcade:{name:'Arcade-Rennen',bpm:138,rise:34,final:14,play(ac,d,t,st,e){
+    const b=st%16,bar=Math.floor(st/16)%4,ch=TU_CH[bar],iv=bar===0?[0,3,7,12]:[0,4,7,12];
+    tuN.tone(ac,d,t,'square',tuHz(ch[0]+12+iv[[0,1,2,3,2,1,0,2][st%8]]),.07,.055);
+    if(b%4===0)tuN.kick(ac,d,t,.8);
+    if(b%4===2)tuN.tone(ac,d,t,'square',tuHz(ch[0]-12),.1,.08);
+    if(e>=40)tuN.hat(ac,d,t,.1);
+    if(b===8)tuN.snare(ac,d,t,.35);
+  }},
+  trommel:{name:'Trommelwirbel',bpm:108,rise:40,final:40,play(ac,d,t,st,e){
+    const b=st%16;
+    if(b%4===0)tuN.tom(ac,d,t,b===0?110:140,.8);
+    if(b===6||b===10)tuN.tom(ac,d,t,180,.6);
+    if(b===14)tuN.tom(ac,d,t,220,.6);
+    if(e>=30&&b%2===1)tuN.snare(ac,d,t,.1+(e-30)/30*.3);
+    if(e>=50&&b%2===0)tuN.snare(ac,d,t,.3);
+    if(b===0&&Math.floor(st/16)%2===0)tuN.hit(ac,d,t,3000,.7,.12);
+  }},
+  spannung:{name:'Spannung',bpm:92,rise:50,final:24,play(ac,d,t,st,e){
+    const b=st%16;
+    if(b===0||b===3)tuN.kick(ac,d,t,b?.55:.9);
+    if(b%4===2)tuN.hat(ac,d,t,.1);
+    if(b===8)tuN.tone(ac,d,t,'sawtooth',tuHz(33),.5,.09);
+    if(b%2===0)tuN.tone(ac,d,t,'triangle',tuHz(69+Math.floor(e/6)),.05,.05);
+    if(b===0&&Math.floor(st/16)%2===0){const n=57+Math.floor(e/10)*2;tuN.tone(ac,d,t,'sawtooth',tuHz(n),1.3,.035,tuHz(n+12))}
+  }}
+};
+let tuMusic=null,tuPrev=null;const tuBufs=new Map();
+function tuIdb(op,key,val){return new Promise((res,rej)=>{try{
+  const r=indexedDB.open('spielebuch',1);
+  r.onupgradeneeded=()=>r.result.createObjectStore('sounds');
+  r.onsuccess=()=>{const db=r.result,tx=db.transaction('sounds',op==='get'?'readonly':'readwrite'),st=tx.objectStore('sounds'),q=op==='get'?st.get(key):op==='put'?st.put(val,key):st.delete(key);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)};
+  r.onerror=()=>rej(r.error);
+}catch(e){rej(e)}})}
+async function tuLoadBuf(id){
+  if(tuBufs.has(id))return tuBufs.get(id);if(!tuAC)return null;
+  const blob=await tuIdb('get',id);if(!blob)return null;
+  const ab=await blob.arrayBuffer(),buf=await new Promise((res,rej)=>tuAC.decodeAudioData(ab,res,rej));
+  tuBufs.set(id,buf);return buf;
+}
+async function tuAddTracks(inp){
+  const files=[...inp.files];inp.value='';if(!files.length)return;
+  S.tuTracks=S.tuTracks||[];
+  for(const f of files){
+    const id='t'+Date.now()+Math.floor(Math.random()*1000);
+    try{await tuIdb('put',id,f)}catch(e){alert('Die Datei konnte auf diesem Gerät nicht gespeichert werden.');return}
+    S.tuTracks.push({id,name:f.name.replace(/\.[^.]+$/,'').slice(0,40),offset:0});S.tuSound='file:'+id;
+  }
+  save();render();
+}
+async function tuDelTrack(id){
+  const tr=(S.tuTracks||[]).find(x=>x.id===id);if(!tr||!confirm(`„${tr.name}“ entfernen?`))return;
+  try{await tuIdb('del',id)}catch(e){}
+  tuBufs.delete(id);S.tuTracks=S.tuTracks.filter(x=>x.id!==id);
+  if(S.tuSound==='file:'+id||(S.tuSound==='file:any'&&!S.tuTracks.length))S.tuSound='tick';
+  save();render();
+}
+function tuSetOffset(id,v){const tr=(S.tuTracks||[]).find(x=>x.id===id);if(tr){tr.offset=Math.max(0,parseInt(v,10)||0);tuBufs.has(id);save()}}
+function tuMusicMode(m){return !!m&&(m in TU_TRACKS||m.startsWith('file:'))}
+function tuPlayFrom(mode,left,pickId){
+  const ac=tuAC,now=ac.currentTime,m=ac.createGain();
+  m.gain.setValueAtTime(0,now);m.gain.linearRampToValueAtTime(mode.startsWith('file:')?.9:.55,now+.08);m.connect(ac.destination);
+  if(mode in TU_TRACKS){
+    const P=TU_TRACKS[mode],e0=60-left;let e=e0,st=0;
+    while(e<60){const bpm=P.bpm+(e/60)*P.rise+(e>=50?P.final:0);P.play(ac,m,now+(e-e0),st,e);e+=60/bpm/4;st++}
+    return {m};
+  }
+  const buf=tuBufs.get(pickId),tr=(S.tuTracks||[]).find(x=>x.id===pickId);if(!buf){m.disconnect();return null}
+  const src=ac.createBufferSource();src.buffer=buf;src.connect(m);
+  const off=Math.min(Math.max(0,buf.duration-.1),(tr?tr.offset:0)+(60-left));src.start(now,off);
+  return {m,src};
+}
+function tuMusicStop(){
+  if(!tuMusic)return;const x=tuMusic;tuMusic=null;
+  if(!x.p)return;
+  try{const t=tuAC.currentTime;x.p.m.gain.cancelScheduledValues(t);x.p.m.gain.setTargetAtTime(0,t,.06);setTimeout(()=>{try{x.p.src&&x.p.src.stop();x.p.m.disconnect()}catch(e){}},400)}catch(e){}
+}
+function tuMusicEnsure(mode,left){
+  if(!tuAC)return;
+  if(tuMusic&&tuMusic.mode===mode&&tuMusic.p)return;
+  if(tuMusic&&tuMusic.mode!==mode)tuMusicStop();
+  if(!tuMusic){
+    let pick=null;
+    if(mode.startsWith('file:')){const L=S.tuTracks||[];if(!L.length)return;pick=mode==='file:any'?L[Math.floor(Math.random()*L.length)].id:mode.slice(5)}
+    tuMusic={mode,pick,p:null};
+  }
+  if(tuMusic.pick&&!tuBufs.has(tuMusic.pick)){if(!tuMusic.loading){tuMusic.loading=true;const tm=tuMusic;tuLoadBuf(tm.pick).catch(()=>null).finally(()=>{tm.loading=false})}return}
+  tuMusic.p=tuPlayFrom(mode,left,tuMusic.pick);
+}
+function tuAllStop(){tuRiseStop();tuMusicStop();tuPrevStop()}
+function tuPrevStop(){if(!tuPrev)return;const p=tuPrev;tuPrev=null;clearTimeout(p.to);try{const t=tuAC.currentTime;p.p.m.gain.cancelScheduledValues(t);p.p.m.gain.setTargetAtTime(0,t,.05);setTimeout(()=>{try{p.p.src&&p.p.src.stop();p.p.m.disconnect()}catch(e){}},300)}catch(e){}if(view.name==='ttimer')render()}
+async function tuPreview(){
+  if(tuPrev){tuPrevStop();return}
+  tuAudio();if(!tuAC)return;
+  const mode=S.tuSound||'tick';if(!tuMusicMode(mode))return;
+  let pick=null,left=15;
+  if(mode.startsWith('file:')){const L=S.tuTracks||[];if(!L.length)return;pick=mode==='file:any'?L[0].id:mode.slice(5);left=60;try{await tuLoadBuf(pick)}catch(e){alert('Die Datei lässt sich nicht abspielen.');return}}
+  const p=tuPlayFrom(mode,left,pick);if(!p)return;
+  tuPrev={p,to:setTimeout(tuPrevStop,15000)};render();
+}
+function tuSoundCard(){
+  const cur=S.tuSound||'tick',L=S.tuTracks||[];
+  const btn=(k,l)=>`<button class="${cur===k?'on':''}" onclick="tuSound('${k}')">${l}</button>`;
+  const desc={tick:'Ab 60 Sekunden tickt es jede Sekunde, in den letzten 10 Sekunden doppelt so schnell.',rise:'Ab 60 Sekunden läuft ein pulsierender Ton, der immer höher und schneller wird.',beep:'Signal bei 60 Sekunden, dann Piepen in den letzten 10 Sekunden.'};
+  let d=desc[cur]||(cur in TU_TRACKS?'Läuft ab 60 Sekunden und wird zum Schluss schneller. In den letzten 10 Sekunden piept es zusätzlich jede Sekunde.':cur==='file:any'?'Bei jeder Runde läuft ein zufälliges Lied aus deiner Musik.':'Dein Lied startet bei 60 Sekunden an der eingestellten Stelle.');
+  let h=`<div class="card" style="margin-top:12px"><h2>Sound in der letzten Minute</h2>`;
+  h+=`<div class="seg wrap">${Object.entries(TU_SOUNDS).map(([k,l])=>btn(k,l)).join('')}</div>`;
+  h+=`<p class="muted tu-sub">Musik</p><div class="seg wrap">${Object.entries(TU_TRACKS).map(([k,t])=>btn(k,t.name)).join('')}</div>`;
+  h+=`<p class="muted tu-sub">Eigene Musik</p>`;
+  if(L.length){
+    h+=`<div class="tu-tracks">${L.map(tr=>`<div class="tu-track${cur==='file:'+tr.id?' on':''}"><button class="nm" onclick="tuSound('file:${tr.id}')">${cur==='file:'+tr.id?'✓ ':''}${esc(tr.name)}</button><label>ab Sek.<input type="number" inputmode="numeric" min="0" id="tuoff-${tr.id}" value="${tr.offset||0}" onchange="tuSetOffset('${tr.id}',this.value)"></label><button class="ghost small danger" onclick="tuDelTrack('${tr.id}')" aria-label="${esc(tr.name)} entfernen">✕</button></div>`).join('')}</div>`;
+    if(L.length>1)h+=`<div class="seg wrap" style="margin-top:8px">${btn('file:any','🔀 Zufällig aus meiner Musik')}</div>`;
+  }
+  h+=`<label class="btn wide" style="margin-top:8px">＋ Musikdatei hinzufügen<input type="file" accept="audio/*" multiple hidden onchange="tuAddTracks(this)"></label>`;
+  h+=`<p class="muted" style="font-size:13px;margin:10px 0 0">${d} Bei 0 kommt immer der Abpfiff.</p>`;
+  if(tuMusicMode(cur))h+=`<button class="wide" onclick="tuPreview()">${tuPrev?'■ Anhören stoppen':'▶ Anhören'}</button>`;
+  return h+`</div>`;
+}
+let tuRise=null,tuLastHalf=null;
+const TU_SOUNDS={tick:'Ticken',rise:'Ansteigender Ton',beep:'Nur Signale'};
+function tuSound(k){tuPrevStop();tuMusicStop();S.tuSound=k;tuAudio();save();render()}
+function tuRiseStop(){
+  if(!tuRise)return;const r=tuRise;tuRise=null;
+  try{const t=tuAC.currentTime;r.g.gain.cancelScheduledValues(t);r.g.gain.setTargetAtTime(0,t,.05);setTimeout(()=>{try{r.o.stop();r.l.stop()}catch(e){}},300)}catch(e){}
+}
+function tuRiseSet(left){
+  if(!tuAC)return;
+  const p=Math.min(1,Math.max(0,(60-left)/60));
+  if(!tuRise){try{
+    const o=tuAC.createOscillator(),g=tuAC.createGain(),l=tuAC.createOscillator(),lg=tuAC.createGain();
+    o.type='triangle';l.type='square';g.gain.value=.12;lg.gain.value=.1;
+    l.connect(lg);lg.connect(g.gain);o.connect(g);g.connect(tuAC.destination);o.start();l.start();tuRise={o,g,l};
+  }catch(e){return}}
+  const t=tuAC.currentTime;
+  tuRise.o.frequency.setTargetAtTime(260+p*700,t,.15);
+  tuRise.l.frequency.setTargetAtTime(left<=10?8:2+p*4,t,.15);
+}
 function tuTick(){
-  if(view.name!=='ttimer')return;const T=tuCur();if(!T||!T.clock)return;const c=T.clock;
-  const s=Math.ceil(tuLeft(c));
+  const T=view.name==='ttimer'?tuCur():null,c=T&&T.clock;
+  if(!c){tuRiseStop();tuMusicStop();tuLastHalf=null;return}
+  const mode=S.tuSound||'tick',left=tuLeft(c),s=Math.ceil(left),inLast=c.running&&s>0&&s<=60;
+  if(mode==='rise'&&inLast&&!S.tuMute)tuRiseSet(left);else tuRiseStop();
+  if(tuMusicMode(mode)&&inLast&&!S.tuMute)tuMusicEnsure(mode,left);else tuMusicStop();
+  if(mode==='tick'&&inLast){
+    const hf=Math.ceil(left*2);
+    if(hf!==tuLastHalf){
+      if(tuLastHalf!==null){
+        if(s<=10)tuBeep(hf%2?1250:1650,.045,.3);
+        else if(hf%2===0)tuBeep(s%2?850:1150,.035,.22);
+      }
+      tuLastHalf=hf;
+    }
+  }else tuLastHalf=null;
   if(c.running&&s!==tuLastSec){
-    if(tuLastSec!==null){if(s===60){tuBeep(880,.15);setTimeout(()=>tuBeep(880,.15),260)}else if(s<=10&&s>0)tuBeep(s<=3?1320:990,.09)}
+    if(tuLastSec!==null){
+      if(s===60){tuBeep(880,.15);setTimeout(()=>tuBeep(880,.15),260)}
+      else if(s<=10&&s>0&&mode!=='tick')tuBeep(s<=3?1320:990,.09);
+    }
     tuLastSec=s;
-    if(s<=0){c.running=false;c.left=0;tuSave();tuHorn();try{navigator.vibrate&&navigator.vibrate([400,150,400,150,800])}catch(e){}render();return}
+    if(s<=0){c.running=false;c.left=0;tuSave();tuRiseStop();tuMusicStop();tuHorn();try{navigator.vibrate&&navigator.vibrate([400,150,400,150,800])}catch(e){}render();return}
   }
   const el=document.getElementById('tuClock'),w=document.getElementById('tuWrap'),lb=document.getElementById('tuLbl');
   if(el)el.textContent=tuFmt(s);
@@ -1126,7 +1332,7 @@ function tsetupV(){
   if(t.mode!=='liga'){const ko=t.mode==='ko'?n:t.groups*t.adv;if(ko>=4)h+=`<div class="card">${tog('third','Spiel um Platz 3','Die Verlierer der Halbfinals spielen um Platz 3.')}</div>`}
   h+=`<div class="card"><h2>Ablauf</h2>${step('fields','Anzahl '+sp.fields,1,12)}${step('dur',t.timer?'Spielzeit':'Dauer je Spiel (geschätzt)',1,90,' Min.')}${step('pause','Pause zwischen den Spielen',0,30,' Min.')}`;
   h+=`<div class="tu-step"><span>Beginn</span><input type="time" id="tustart" value="${esc(t.start)}" oninput="view.t.start=this.value"></div>`;
-  h+=tog('timer','Spieluhr mit Countdown','Zählt die Spielzeit herunter, piept in der letzten Minute und pfeift ab.');
+  h+=tog('timer','Spieluhr mit Countdown','Zählt die Spielzeit herunter, mit Countdown-Ton in der letzten Minute und Abpfiff.');
   if(t.mode!=='ko')h+=`<h2 style="margin-top:12px">Punkte</h2>${seg('pts',[['3','Sieg 3 · Remis 1'],['2','Sieg 2 · Remis 1']])}`;
   if(t.sport==='dart')h+=`<h2 style="margin-top:12px">Spielmodus</h2>${seg('bestOf',[[3,'Best of 3'],[5,'Best of 5'],[7,'Best of 7'],[9,'Best of 9']])}`;
   h+=`</div>`;
@@ -1198,7 +1404,7 @@ function ttimerV(T){
     h+=`<div class="tu-live"><div class="tu-meta">${meta}</div>${[['a',a],['b',b]].map(([sd,tm])=>`<div class="tu-sl"><span>${esc(T.teams[tm])}</span><div><button onclick="tuLive(${m.id},'${sd}',-1)" aria-label="weniger">−</button><b>${m['l'+sd]||0}</b><button onclick="tuLive(${m.id},'${sd}',1)" aria-label="mehr">+</button></div></div>`).join('')}${tie&&s<=0?`<p class="muted" style="margin:8px 0 6px">Unentschieden – wer kommt weiter?</p><div class="seg">${[['a',a],['b',b]].map(([sd,tm])=>`<button class="${m.lpen===sd?'on':''}" onclick="tuLivePen(${m.id},'${sd}')">${esc(T.teams[tm])}</button>`).join('')}</div>`:''}</div>`;
   });
   h+=`<button class="primary wide" onclick="tuTakeOver()">Ergebnisse übernehmen</button><div class="row" style="margin-top:8px"><button style="flex:1" onclick="tuOpen(${T.id})">Zum Spielplan</button><button style="flex:1" onclick="tuMute()">${S.tuMute?'🔇 Ton aus':'🔔 Ton an'}</button></div>`;
-  h+=`<p class="muted" style="font-size:13px;text-align:center;margin-top:10px">Bei 60 Sekunden ertönt ein Signal, in den letzten 10 Sekunden piept es jede Sekunde, bei 0 kommt der Abpfiff.</p>`;
+  h+=tuSoundCard();
   return h;
 }
 function tuEntryV(e){
