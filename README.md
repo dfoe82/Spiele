@@ -35,3 +35,46 @@ Auf dem iPhone: Seite in Safari öffnen → Teilen → **Zum Home-Bildschirm**. 
 - Automatischer Zeitplan mit Uhrzeit und Feld, Tabellen, K.-o.-Baum
 - Spieluhr je Runde: Countdown, Signal bei 60 Sekunden, Piepen in den letzten 10 Sekunden, Abpfiff
 - Turniere werden mit exportiert und importiert (Historie → Sicherung)
+
+## Live-Ansicht für Zuschauer (`live.html`)
+
+Im Turnier gibt es oben den Knopf **Live-Ansicht & QR-Code**. Zuschauer scannen den Code und sehen auf dem Handy Spieluhr, laufende Spielstände, Tabellen, Spielplan und K.-o.-Runde. Mit dem Link „Fernseher-Ansicht“ läuft dieselbe Seite als Anzeigetafel auf einem Fernseher oder Beamer, mit QR-Code unten rechts.
+
+Die Daten laufen über Firebase (Google), im kostenlosen Spark-Tarif. Das muss einmalig eingerichtet werden, das dauert etwa 15 Minuten. Ohne Firebase funktioniert nur die **Vorschau** auf demselben Gerät, zum Beispiel auf einem Laptop am Fernseher.
+
+### Firebase einrichten
+
+1. Auf https://console.firebase.google.com mit einem Google-Konto anmelden, **Projekt erstellen**, Name z. B. `spielebuch-live`. Google Analytics wird nicht gebraucht.
+2. Links **Authentication** öffnen → **Jetzt starten** → Reiter **Anmeldemethode** → **Anonym** aktivieren und speichern.
+3. In Authentication unter **Einstellungen → Autorisierte Domains** die eigene GitHub-Adresse hinzufügen, z. B. `deinname.github.io`.
+4. Links **Firestore Database** → **Datenbank erstellen** → Standort `europe-west3 (Frankfurt)` → **Produktionsmodus**.
+5. In Firestore den Reiter **Regeln** öffnen, alles ersetzen durch den Block unten und **Veröffentlichen**.
+6. Zur **Projektübersicht** → Symbol **</>** (Web-App hinzufügen) → Spitzname eingeben → **App registrieren**. Firebase zeigt jetzt einen Block `firebaseConfig` mit `apiKey`, `authDomain`, `projectId` usw.
+7. Diese Werte in `firebase-config.js` eintragen und die Datei zusammen mit `index.html` und `live.html` ins Repository hochladen.
+
+Firestore-Regeln:
+
+```
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /turniere/{code} {
+      allow read: if true;
+      allow create: if request.auth != null && request.resource.data.owner == request.auth.uid;
+      allow update: if request.auth != null && resource.data.owner == request.auth.uid
+                    && request.resource.data.owner == request.auth.uid;
+      allow delete: if request.auth != null && resource.data.owner == request.auth.uid;
+    }
+  }
+}
+```
+
+Lesen darf jeder, der den Link kennt. Schreiben darf nur das Gerät, das die Übertragung gestartet hat. Der `apiKey` in `firebase-config.js` ist bei Firebase kein Geheimnis und darf öffentlich auf GitHub liegen.
+
+### Gut zu wissen
+
+- Jede Änderung im Turnier wird nach einer knappen halben Sekunde übertragen, auch die Spieluhr und Tore, die während der Spieluhr eingetragen werden.
+- Das Gerät mit dem Spielebuch braucht Internet. Fällt es kurz aus, werden die Daten beim nächsten Speichern erneut gesendet.
+- Der Spark-Tarif erlaubt pro Tag 20.000 Schreib- und 50.000 Lesevorgänge. Ein Turnier mit 50 Zuschauern bleibt deutlich darunter.
+- Wechselt das Gerät oder werden die Browserdaten gelöscht, darf es den alten Link nicht mehr ändern. Dann im Fenster **Neuen Link erzeugen** tippen und den neuen QR-Code zeigen.
+- **Übertragung beenden** lässt den letzten Stand stehen, Zuschauer sehen dann „Beendet“.

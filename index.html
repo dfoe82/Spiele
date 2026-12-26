@@ -8,6 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Spielebuch">
 <meta name="theme-color" content="#1f6f5c">
 <title>Spielebuch</title>
+<script src="firebase-config.js"></script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8E%B2%3C/text%3E%3C/svg%3E">
 <style>
 :root{--bg:#f5f1e8;--card:#fff;--ink:#1d2321;--muted:#6b726f;--line:#e2ddd2;--accent:#1f6f5c;--on:#fff;--accent2:#e6f0ec;--gold:#b7801c;--red:#b8442f;--wood:#e9cf9c;--woodline:#5a3d1c;--stoneW:#fbf8f1;--stoneB:#26221f;--hi:#1f6f5c}
@@ -150,6 +151,10 @@ table{border-collapse:collapse;width:100%}
 .tu-groups div{background:var(--bg);border-radius:10px;padding:8px 10px;font-size:13px}
 .tu-head{display:flex;flex-direction:column;gap:4px}
 .tu-head>b{font-size:18px}
+.tu-livebtn{align-self:flex-start;margin-top:8px}.tu-livebtn.on{background:#fde8e6;color:#c22b18;border-color:#f3b8b0;font-weight:700}
+.tu-qr{width:220px;height:220px;margin:4px auto 8px;background:#fff;border-radius:12px;padding:6px;display:flex;align-items:center;justify-content:center;color:#555;font-size:13px;text-align:center}.tu-qr svg{width:100%;height:100%}
+.tu-link{font-size:12px;color:var(--muted);text-align:center;word-break:break-all;margin:0 0 10px}
+a.btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
 .tu-prog{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin-top:6px}
 .tu-prog i{display:block;height:100%;background:var(--accent)}
 .tu-slot{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:8px 12px;margin-bottom:10px}
@@ -858,7 +863,7 @@ const tuL=g=>String.fromCharCode(65+g);
 const tuM=(T,id)=>T.matches.find(m=>m.id===id);
 const tuCur=()=>(S.tournaments||[]).find(t=>t.id===view.id);
 let tuMemo=new Map(),tuPick=null,tuMsg='',tuMsgT=null,tuAC=null,tuLastSec=null;
-function tuSave(){tuMemo.clear();save()}
+function tuSave(){tuMemo.clear();save();if(typeof tuLiveQueue==="function")tuLiveQueue()}
 function tuFlash(m){tuMsg=m;clearTimeout(tuMsgT);tuMsgT=setTimeout(()=>{tuMsg='';if(view.name==='tview')render()},3500)}
 function tuNowStart(){const d=new Date();d.setMinutes(Math.ceil((d.getMinutes()+5)/15)*15,0,0);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')}
 function tuClock(start,min){const [h,m]=(start||'00:00').split(':').map(Number);const t=(h||0)*60+(m||0)+min;return String(Math.floor(t/60)%24).padStart(2,'0')+':'+String(t%60).padStart(2,'0')}
@@ -1015,7 +1020,7 @@ function tuCreate(){
   const T=tuBuild(t);S.tournaments=S.tournaments||[];S.tournaments.push(T);tuSave();
   view={name:'tview',id:T.id,tab:'plan'};render();window.scrollTo(0,0);
 }
-function tuOpen(id){tuAllStop();tuPick=null;tuMsg='';view={name:'tview',id,tab:'plan'};render();window.scrollTo(0,0)}
+function tuOpen(id){tuAllStop();tuPick=null;tuMsg='';tuShare=false;view={name:'tview',id,tab:'plan'};render();window.scrollTo(0,0)}
 function tuDel(id){const T=S.tournaments.find(x=>x.id===id);if(!confirm(`Turnier „${T.name}“ löschen?`))return;S.tournaments=S.tournaments.filter(x=>x.id!==id);tuSave();render()}
 function tuRename(i){const T=tuCur(),v=prompt('Name ändern',T.teams[i]);if(v&&v.trim()){T.teams[i]=v.trim().slice(0,30);tuSave();render()}}
 
@@ -1077,6 +1082,97 @@ function tuTakeOver(){
   ms.forEach(m=>{m.sa=m.la||0;m.sb=m.lb||0;m.pen=m.stage==='ko'&&m.sa===m.sb?m.lpen:null});
   T.clock=null;tuSave();tuFlash(`Ergebnisse von Runde ${slot+1} gespeichert.`);view={name:'tview',id:T.id,tab:'plan'};render();window.scrollTo(0,0);
 }
+/* Live-Ansicht für Zuschauer (live.html, Firebase) */
+const TU_FB='https://www.gstatic.com/firebasejs/10.14.1/',TU_QR='https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';
+let tuFb=null,tuFbP=null,tuLiveT=null,tuLiveErr='',tuShare=false,tuQrCache={};
+const tuCfg=()=>window.FIREBASE_CONFIG&&window.FIREBASE_CONFIG.apiKey?window.FIREBASE_CONFIG:null;
+function tuJs(src){return new Promise((res,rej)=>{if([...document.scripts].some(s=>s.src===src&&s.dataset.ok)){res();return}const s=document.createElement('script');s.src=src;s.onload=()=>{s.dataset.ok=1;res()};s.onerror=()=>{s.remove();rej(new Error('offline'))};document.head.appendChild(s)})}
+function tuFbInit(){
+  if(tuFb)return Promise.resolve(tuFb);
+  if(!tuFbP)tuFbP=(async()=>{
+    for(const f of ['firebase-app-compat.js','firebase-auth-compat.js','firebase-firestore-compat.js'])await tuJs(TU_FB+f);
+    if(!firebase.apps.length)firebase.initializeApp(tuCfg());
+    const au=firebase.auth();
+    await new Promise(r=>{const u=au.onAuthStateChanged(()=>{u();r()})});
+    if(!au.currentUser)await au.signInAnonymously();
+    tuFb={db:firebase.firestore(),uid:au.currentUser.uid};return tuFb;
+  })().catch(e=>{tuFbP=null;throw e});
+  return tuFbP;
+}
+function tuCode(){const c='abcdefghjkmnpqrstuvwxyz23456789',r=crypto.getRandomValues(new Uint8Array(10));return [...r].map(x=>c[x%c.length]).join('')}
+function tuLiveUrl(T,tv,local){const u=new URL('live.html',location.href);u.search='';u.hash='';if(local)u.searchParams.set('local',T.id);else u.searchParams.set('t',T.live.code);if(tv)u.searchParams.set('tv','1');return u.href}
+function tuLiveModel(T){
+  const sp=TU_SPORTS[T.sport],c=T.clock,fin=tuIsDone(T);
+  const nm=(m,s)=>{const i=tuSide(T,m,s);return i!=null?T.teams[i]:tuSrcLabel(T,s==='a'?m.srcA:m.srcB)};
+  const mm=m=>{
+    const ai=tuSide(T,m,'a'),bi=tuSide(T,m,'b'),p=tuPlayed(m),lv=!!c&&c.slot===m.slot&&!p&&ai!=null&&bi!=null,w=tuWinner(T,m);
+    return {id:m.id,st:m.stage,l:tuMShort(m),L:tuMLabel(T,m),f:m.field+1,a:nm(m,'a'),b:nm(m,'b'),ak:ai!=null,bk:bi!=null,k:ai!=null&&bi!=null,
+      sa:lv?(m.la||0):m.sa,sb:lv?(m.lb||0):m.sb,p,lv,pen:p&&m.stage==='ko'&&m.sa===m.sb?m.pen:null,w:w==null?null:(w===ai?'a':w===bi?'b':null)};
+  };
+  const plan=[];for(let s=0;s<T.slots;s++){const ms=T.matches.filter(m=>m.slot===s&&!m.bye).sort((a,b)=>a.field-b.field);if(ms.length)plan.push({s,t:tuTime(T,s),m:ms.map(mm)})}
+  const groups=T.mode==='ko'?[]:[...Array(T.groups)].map((_,g)=>{const tb=tuTable(T,g);return {n:T.mode==='liga'?'Tabelle':'Gruppe '+tuL(g),adv:T.mode==='gruppen'?T.adv:0,done:tb.complete,rows:tb.rows.map(r=>({t:T.teams[r.i],sp:r.sp,gf:r.gf,ga:r.ga,p:r.p}))}});
+  const ko=T.mode==='liga'?[]:T.koRounds.map(ids=>{const ms=ids.map(id=>tuM(T,id)).filter(m=>!m.bye),f=ms[0]||tuM(T,ids[0]);return {n:f.size===1?'Finale':TU_RN[f.size]||'K.-o.-Runde',t:ms.length?tuTime(T,ms[0].slot):'',m:ms.map(mm)}}).filter(r=>r.m.length);
+  if(T.thirdId){const m=tuM(T,T.thirdId);ko.push({n:'Spiel um Platz 3',third:true,t:tuTime(T,m.slot),m:[mm(m)]})}
+  const gm=T.matches.filter(m=>m.stage==='g'&&!m.bye),gslots=gm.length?Math.max(...gm.map(m=>m.slot))+1:0;
+  let cur=c?c.slot:tuNextSlot(T);if(cur<0)cur=T.slots-1;
+  return {v:1,name:T.name,sport:sp.name,field:sp.field,fields:T.fields,unit:sp.unit,mode:T.mode,slots:T.slots,gslots,cur,
+    clock:c?{slot:c.slot,run:!!c.running,end:c.endAt||0,left:c.left,total:c.total}:null,plan,groups,ko,fin,rank:fin?tuRanking(T).map(i=>T.teams[i]):null,
+    ts:Date.now(),off:!(T.live&&T.live.on)};
+}
+function tuLiveQueue(){
+  const T=tuCur();if(!T||!T.live)return;
+  clearTimeout(tuLiveT);tuLiveT=setTimeout(()=>{tuLiveLocal(T);if(T.live.on)tuLivePush(T)},350);
+}
+function tuLiveLocal(T){try{localStorage.setItem('spielebuch_live_'+T.id,JSON.stringify(tuLiveModel(T)))}catch(e){}}
+async function tuLivePush(T){
+  if(!tuCfg()||!T.live||!T.live.code)return;
+  try{
+    const fb=await tuFbInit();
+    await fb.db.collection('turniere').doc(T.live.code).set({owner:fb.uid,json:JSON.stringify(tuLiveModel(T)),updated:firebase.firestore.FieldValue.serverTimestamp()});
+    T.live.sent=Date.now();tuLiveErr='';save();
+  }catch(e){
+    tuLiveErr=e&&e.code==='permission-denied'?'Dieses Gerät darf den Live-Link nicht mehr ändern. Bitte einen neuen Link erzeugen.':e&&e.message==='offline'?'Keine Internetverbindung – die Daten werden beim nächsten Speichern erneut gesendet.':'Senden fehlgeschlagen: '+((e&&(e.code||e.message))||'unbekannter Fehler');
+  }
+  if(tuShare)render();
+}
+function tuLiveOpen(){const T=tuCur();if(!T.live){T.live={code:null,on:false};save()}tuLiveLocal(T);tuShare=true;render()}
+function tuLiveClose(){tuShare=false;render()}
+async function tuLiveStart(fresh){
+  const T=tuCur();if(!tuCfg())return;
+  if(fresh||!T.live.code)T.live.code=tuCode();
+  T.live.on=true;tuLiveErr='';save();render();await tuLivePush(T);
+}
+async function tuLiveStop(){
+  const T=tuCur();if(!confirm('Live-Übertragung beenden? Zuschauer sehen dann den letzten Stand mit dem Hinweis „Beendet“.'))return;
+  T.live.on=false;save();await tuLivePush(T);render();
+}
+async function tuQr(url){
+  if(tuQrCache[url])return tuQrCache[url];
+  try{await tuJs(TU_QR);const q=qrcode(0,'M');q.addData(url);q.make();return tuQrCache[url]=q.createSvgTag({cellSize:4,margin:2,scalable:true})}catch(e){return ''}
+}
+function tuQrFill(){document.querySelectorAll('[data-qr]').forEach(async el=>{const s=await tuQr(el.dataset.qr);if(s)el.innerHTML=s;else el.textContent='QR-Code konnte nicht geladen werden (offline?).'})}
+async function tuCopy(u){try{await navigator.clipboard.writeText(u);tuFlash('Link kopiert.')}catch(e){prompt('Link kopieren:',u)}render()}
+async function tuShareLink(u,name){if(navigator.share){try{await navigator.share({title:name,text:`${name} – live verfolgen`,url:u})}catch(e){}}else tuCopy(u)}
+function tuLiveSheet(T){
+  const L=T.live||{},cfg=tuCfg(),on=cfg&&L.on&&L.code;
+  let h=`<div class="ksheet-bg" onclick="if(event.target===this)tuLiveClose()"><div class="ksheet tu-live"><div class="kh"><div><b>Live-Ansicht & QR-Code</b><small>Zuschauer sehen Spielstände, Uhr und Tabellen auf dem Handy</small></div><button class="ghost" onclick="tuLiveClose()" aria-label="Schließen">✕</button></div>`;
+  if(tuMsg)h+=`<div class="dt-msg">${esc(tuMsg)}</div>`;
+  if(!cfg){
+    h+=`<p>Für die Live-Ansicht braucht das Spielebuch einmalig ein kostenloses Firebase-Projekt. Die Schritte stehen in der README im Abschnitt „Live-Ansicht“. Danach trägst du die Zugangsdaten in die Datei <code>firebase-config.js</code> ein.</p><p class="muted" style="font-size:14px">Bis dahin kannst du dir die Ansicht auf diesem Gerät anschauen, zum Beispiel auf einem Laptop, der am Fernseher hängt.</p>`;
+  }else if(!on){
+    h+=`<p>Startest du die Übertragung, bekommt das Turnier einen eigenen Link mit QR-Code. Jede Änderung hier wird sofort übertragen, auch die Spieluhr und laufende Spielstände.</p><button class="primary" style="width:100%" onclick="tuLiveStart(false)">📡 Live-Übertragung starten</button>${L.code?'<p class="muted" style="font-size:13px;margin-bottom:0">Der bisherige Link wird wieder verwendet.</p>':''}`;
+  }else{
+    const u=tuLiveUrl(T,false),tv=tuLiveUrl(T,true);
+    h+=`<div class="tu-qr" data-qr="${esc(u)}"></div><p class="tu-link">${esc(u)}</p>
+    <div class="row"><button class="primary" style="flex:1" onclick="tuShareLink('${esc(u)}','${esc(T.name).replace(/'/g,'&#39;')}')">Link teilen</button><button style="flex:1" onclick="tuCopy('${esc(u)}')">Kopieren</button></div>
+    <div class="row" style="margin-top:8px"><a class="btn" style="flex:1" href="${esc(tv)}" target="_blank" rel="noopener">📺 Fernseher-Ansicht</a><a class="btn" style="flex:1" href="${esc(u)}" target="_blank" rel="noopener">📱 Handy-Ansicht</a></div>
+    <p class="muted" style="font-size:13px">${tuLiveErr?`<span style="color:var(--danger)">${esc(tuLiveErr)}</span>`:L.sent?'Zuletzt gesendet um '+new Date(L.sent).toLocaleTimeString('de-DE'):'Wird gesendet …'}</p>
+    ${/darf den Live-Link/.test(tuLiveErr)?`<button class="primary" style="width:100%;margin-bottom:8px" onclick="tuLiveStart(true)">Neuen Link erzeugen</button>`:''}
+    <button class="danger" style="width:100%" onclick="tuLiveStop()">Übertragung beenden</button>`;
+  }
+  h+=`<div class="row" style="margin-top:10px"><a class="btn ghost" style="flex:1" href="${esc(tuLiveUrl(T,false,true))}" target="_blank" rel="noopener">Vorschau Handy</a><a class="btn ghost" style="flex:1" href="${esc(tuLiveUrl(T,true,true))}" target="_blank" rel="noopener">Vorschau Fernseher</a></div><p class="muted" style="font-size:12px;margin:6px 0 0">Die Vorschau funktioniert nur auf diesem Gerät, ohne Internet.</p></div></div>`;
+  return h;
+}
 /* Musik in der letzten Minute */
 const tuHz=n=>440*2**((n-69)/12);
 const tuN={
@@ -1095,8 +1191,34 @@ const tuN={
 const TU_HYM=[[60,64,67],[59,62,67],[57,60,64],[57,60,65]];
 const TU_HYM_MEL=[76,null,79,81,79,null,76,74,72,null,74,76,null,74,72,null,76,null,79,81,83,null,81,79,77,null,76,74,null,72,74,null];
 const TU_PUMP=[[62,65,69],[58,62,65],[60,65,69],[60,64,67]];
+const TU_ROCK=[[62,66,69],[59,62,66],[59,62,67],[61,64,69]];
+const TU_ROCK_MEL=[78,null,81,null,83,81,78,null,79,null,78,76,74,null,null,null,78,null,81,null,86,83,81,null,83,null,81,79,78,null,76,null];
+const TU_TRN=[[64,67,71],[60,64,67],[62,67,71],[62,66,69]];
+const tuFat=(ac,d,t,type,f,dur,v)=>{tuN.tone(ac,d,t,type,f,dur,v);tuN.tone(ac,d,t,type,f*1.007,dur,v)};
 const TU_CH=[[57,60,64],[53,57,60],[55,60,64],[55,59,62]];
 const TU_TRACKS={
+  synthrock:{name:'80er-Synthie-Rock',bpm:132,rise:14,final:12,play(ac,d,t,st,e){
+    const b=st%16,bar=Math.floor(st/16),ch=TU_ROCK[bar%4];
+    if(b===0||b===8||b===10)tuN.kick(ac,d,t,.9);
+    if(b===4||b===12){tuN.hit(ac,d,t,900,.32,.38);tuN.tone(ac,d,t,'triangle',200,.1,.25)}
+    if(b%2===0)tuN.hat(ac,d,t,.09);
+    if(b===0&&bar%4===0)tuN.hit(ac,d,t,4000,.9,.13);
+    if(b===0||b===8)ch.forEach(n=>tuFat(ac,d,t,'sawtooth',tuHz(n),.55,.016));
+    if(b%2===0)tuN.tone(ac,d,t,'sawtooth',tuHz(ch[0]-24),.13,.085);
+    if(b%2===0){const n=TU_ROCK_MEL[(st/2|0)%32];if(n)tuFat(ac,d,t,'square',tuHz(n),.22,.022)}
+    if(e>=50&&b%2===1)tuN.tom(ac,d,t,160+(b*8),.35);
+  }},
+  trance:{name:'90er-Trance',bpm:138,rise:16,final:10,play(ac,d,t,st,e){
+    const b=st%16,bar=Math.floor(st/16),ch=TU_TRN[bar%4],dt=60/(138+(e/60)*16)/4;
+    if(b%4===0)tuN.kick(ac,d,t,.95);
+    else tuN.tone(ac,d,t,'sawtooth',tuHz(ch[0]-24+(b%4===2?12:0)),.09,.075);
+    if(b%4===2)tuN.hit(ac,d,t,6500,.14,.13);
+    if(b===4||b===12)tuN.clap(ac,d,t,.3);
+    tuN.tone(ac,d,t,'square',tuHz(ch[[0,1,2,1,2,0,2,1][st%8]]+12),.08,.03);
+    if(b===0)ch.forEach(n=>tuFat(ac,d,t,'sawtooth',tuHz(n),dt*15,.012));
+    if(bar%4===3&&b===0)tuN.sweep(ac,d,t,dt*16,.11);
+    if(e>=50)tuN.snare(ac,d,t,.08+(e-50)/10*.25);
+  }},
   hymne:{name:'Mitklatsch-Hymne',bpm:120,rise:16,final:12,play(ac,d,t,st,e){
     const b=st%16,ch=TU_HYM[Math.floor(st/16)%4];
     if(b%4===0)tuN.kick(ac,d,t,.85);
@@ -1367,7 +1489,7 @@ function tuKoV(T){
 }
 function tviewV(T){
   const sp=TU_SPORTS[T.sport],pl=T.matches.filter(m=>!m.bye),done=pl.filter(tuPlayed).length,fin=tuIsDone(T),tab=view.tab||'plan';
-  let h=`<div class="card tu-head"><b>${sp.ico} ${esc(T.name)}</b><small class="muted">${TU_MODES[T.mode][0]}${T.rueck?' mit Rückrunde':''} · ${T.teams.length} ${tuTW(T)} · ${T.fields} ${T.fields>1?sp.fields:sp.field} · ${T.dur} Min.${T.sport==='dart'?' · Best of '+T.bestOf:''}</small><div class="tu-prog"><i style="width:${pl.length?Math.round(done/pl.length*100):0}%"></i></div><small class="muted">${done} von ${pl.length} Spielen gespielt</small></div>`;
+  let h=`<div class="card tu-head"><b>${sp.ico} ${esc(T.name)}</b><small class="muted">${TU_MODES[T.mode][0]}${T.rueck?' mit Rückrunde':''} · ${T.teams.length} ${tuTW(T)} · ${T.fields} ${T.fields>1?sp.fields:sp.field} · ${T.dur} Min.${T.sport==='dart'?' · Best of '+T.bestOf:''}</small><div class="tu-prog"><i style="width:${pl.length?Math.round(done/pl.length*100):0}%"></i></div><small class="muted">${done} von ${pl.length} Spielen gespielt</small><button class="small tu-livebtn${T.live&&T.live.on&&tuCfg()?' on':''}" onclick="tuLiveOpen()">${T.live&&T.live.on&&tuCfg()?'● Live · QR-Code':'📡 Live-Ansicht & QR-Code'}</button></div>`;
   if(fin){const w=tuRanking(T)[0];h+=`<div class="card winner">🏆 <b>${esc(T.teams[w])}</b> gewinnt das Turnier!${T.saved?'<br><small class="muted">Im Spielebuch gespeichert</small>':`<br><button class="primary" style="margin-top:10px" onclick="tuSaveHistory()">Ins Spielebuch übernehmen</button>`}</div>`}
   if(tuMsg)h+=`<div class="dt-msg">${esc(tuMsg)}</div>`;
   const tabs=[['plan','Spielplan'],['tab',T.mode==='liga'?'Tabelle':'Gruppen']].filter(x=>x[0]!=='tab'||T.mode!=='ko');if(T.mode!=='liga')tabs.push(['ko','K.-o.']);
@@ -1382,6 +1504,7 @@ function tviewV(T){
   }else if(tab==='tab')for(let g=0;g<T.groups;g++)h+=tuTableV(T,g);
   else h+=tuKoV(T);
   if(tab==='tab')h+=`<p class="muted" style="font-size:13px">Reihenfolge bei Gleichstand: Punkte, Differenz, ${sp.unit}, direkter Vergleich. Namen antippen zum Ändern.</p>`;
+  if(tuShare)h+=tuLiveSheet(T);
   if(tuPick){
     const m=tuM(T,tuPick.id),a=tuSide(T,m,'a'),b=tuSide(T,m,'b'),tie=m.stage==='ko'&&tuPick.a===tuPick.b;
     h+=`<div class="ksheet-bg" onclick="if(event.target===this)tuClose()"><div class="ksheet"><div class="kh"><div><b>${tuMLabel(T,m)}</b><small>${tuTime(T,m.slot)} Uhr${T.fields>1?` · ${sp.field} ${m.field+1}`:''} · ${sp.unit}</small></div><button class="ghost" onclick="tuClose()" aria-label="Schließen">✕</button></div>
@@ -1498,6 +1621,7 @@ function render(){
   document.getElementById('hdr').innerHTML=(back?`<button class="ghost" onclick="${backTo}">‹ ${backL}</button>`:'')+`<h1>${esc(title)}</h1>`;
   document.getElementById('app').innerHTML=html;
   document.querySelectorAll('.tbl').forEach((e,i)=>{if(keep[i])e.scrollLeft=keep[i]});
+  if(view.name!=='tview')tuShare=false;else if(tuShare)tuQrFill();
 }
 render();
 </script>

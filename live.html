@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f3f5f9">
+<title>Turnier live</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=Barlow:wght@400;500;600;700&display=swap">
+<script src="firebase-config.js"></script>
+<style>
+:root{--bg:#f3f5f9;--card:#fff;--line:#e3e7ef;--ink:#121826;--ink2:#3c4557;--mut:#5b6476;--blue:#1846d6;--red:#c22b18;--red2:#e0341d;--redbg:#fde8e6;--dash:#b9c2d0;--btn:#c9d1de}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:Barlow,system-ui,sans-serif;-webkit-text-size-adjust:100%}
+.c{font-family:'Barlow Condensed',Barlow,sans-serif}
+.lab{font-family:'Barlow Condensed',Barlow,sans-serif;font-weight:600;letter-spacing:1.5px;color:var(--mut);text-transform:uppercase}
+.badge{display:inline-flex;align-items:center;gap:6px;background:var(--redbg);color:var(--red);font-family:'Barlow Condensed',sans-serif;font-weight:700;letter-spacing:1.5px;padding:5px 10px;border-radius:4px;font-size:14px;white-space:nowrap}
+.badge i{width:8px;height:8px;border-radius:50%;background:var(--red2);animation:pulse 1.6s infinite}
+.badge.grey{background:#e3e7ef;color:var(--ink2)}.badge.grey i{background:var(--mut);animation:none}
+@keyframes pulse{50%{opacity:.25}}
+.num{font-variant-numeric:tabular-nums}
+.muted{color:var(--mut)}
+.tbd{color:var(--mut);font-style:italic;font-weight:500}
+
+/* Handy */
+#ph{max-width:560px;margin:0 auto;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;padding-bottom:env(safe-area-inset-bottom)}
+.ph-h{padding:calc(18px + env(safe-area-inset-top)) 18px 12px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line)}
+.ph-h>div{flex:1;min-width:0;display:flex;flex-direction:column}
+.ph-h .lab{font-size:13px;letter-spacing:2px}
+.ph-h h1{margin:0;font-family:'Barlow Condensed',sans-serif;font-size:26px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;line-height:1.1;overflow-wrap:anywhere}
+.stage{padding:14px 18px 6px;display:flex;flex-direction:column;gap:10px}
+.rl{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.rl .lab{font-size:15px}
+.rl .st{font-family:'Barlow Condensed',sans-serif;font-size:15px;letter-spacing:1.5px;font-weight:700;color:var(--mut);text-transform:uppercase}
+.rl .st.red{color:var(--red)}
+.clk{background:var(--card);border:2px solid var(--line);border-radius:10px;padding:10px 0 12px;display:flex;justify-content:center}
+.clk b{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:92px;line-height:1;letter-spacing:2px;color:var(--ink);font-variant-numeric:tabular-nums}
+.clk.last,.clk.end{border-color:var(--red2)}.clk.last b,.clk.end b{color:var(--red)}
+.clk.pause b{color:var(--mut)}
+.mcs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.mc{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.mc .lab{font-size:12px}
+.mc .tr{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:16px;font-weight:600}
+.mc .tr span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mc .tr b{font-family:'Barlow Condensed',sans-serif;font-size:26px;font-weight:800;color:var(--blue);line-height:1;font-variant-numeric:tabular-nums}
+.mc .tr b.no{color:var(--dash)}
+.tabs{display:flex;gap:6px;padding:12px 18px 8px;position:sticky;top:0;background:var(--bg);z-index:2}
+.tabs button{flex:1;min-height:44px;border:1px solid var(--btn);border-radius:6px;background:transparent;color:var(--ink2);font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:16px;letter-spacing:1px;text-transform:uppercase;cursor:pointer}
+.tabs button.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.sec{padding:4px 18px 14px;display:flex;flex-direction:column;gap:4px}
+.sec>.lab{font-size:15px;padding:8px 0 4px}
+.tb{display:grid;grid-template-columns:22px minmax(0,1fr) 30px 40px 36px;align-items:center;font-size:16px;padding:7px 0;border-top:1px solid var(--line);color:var(--ink2)}
+.tb>span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-right:6px}
+.tb.hd{font-family:'Barlow Condensed',sans-serif;font-size:13px;color:var(--mut);letter-spacing:1px;padding:0 0 4px;border:0}
+.tb .p{text-align:right;font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:19px;color:var(--ink)}
+.tb.q{color:var(--ink)}.tb.q>span:first-child{color:var(--blue);font-weight:700}.tb.q>span:nth-child(2){font-weight:600}
+.tb.cut{border-top:1px dashed var(--dash)}
+.rd{background:var(--card);border:1px solid var(--line);border-radius:10px;margin:6px 0;overflow:hidden}
+.rd.now{border:2px solid var(--blue)}
+.rd .rh{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line)}
+.rd .rh .lab{font-size:14px;flex:1}
+.pill{font-family:'Barlow Condensed',sans-serif;font-weight:700;letter-spacing:1px;font-size:12px;padding:2px 8px;border-radius:4px;background:var(--blue);color:#fff}
+.pr{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center;padding:8px 12px;font-size:15px;border-top:1px solid var(--line)}
+.pr:first-of-type{border-top:0}
+.pr .a{text-align:right}.pr .a,.pr .b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pr .w{font-weight:700}
+.pr .s{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:18px;min-width:58px;text-align:center;border-radius:6px;padding:1px 8px;font-variant-numeric:tabular-nums}
+.pr .s.d{background:var(--ink);color:#fff}.pr .s.l{background:var(--redbg);color:var(--red)}.pr .s.o{color:var(--mut);font-weight:600}
+.pr .m{grid-column:1/-1;font-size:12px;color:var(--mut);text-align:center;margin-top:-4px;font-family:'Barlow Condensed',sans-serif;letter-spacing:1px;text-transform:uppercase}
+.win{margin:14px 18px 4px;background:var(--card);border:2px solid var(--blue);border-radius:12px;padding:16px;text-align:center}
+.win .lab{font-size:14px;color:var(--blue)}
+.win b{display:block;font-family:'Barlow Condensed',sans-serif;font-size:40px;font-weight:800;text-transform:uppercase;line-height:1.1;margin-top:4px;overflow-wrap:anywhere}
+.foot{margin-top:auto;padding:12px 18px 18px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:6px}
+.foot .lab{font-size:14px}
+.foot .r{display:flex;justify-content:space-between;gap:10px;font-size:15px}
+.foot .r span:last-child{color:var(--mut);white-space:nowrap}
+.upd{font-size:12px;color:var(--mut);text-align:center;padding:4px 18px 14px}
+.msg{margin:auto;padding:40px 24px;text-align:center;max-width:440px}
+.msg h2{font-family:'Barlow Condensed',sans-serif;font-size:28px;text-transform:uppercase;margin:0 0 8px}
+.msg p{color:var(--ink2);line-height:1.45}
+
+/* Fernseher */
+#tvw{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;overflow:hidden;background:var(--bg)}
+#tv{width:1280px;height:720px;flex:none;transform-origin:center center;display:flex;flex-direction:column;padding:28px 36px;gap:22px}
+.tv-h{display:flex;align-items:center;gap:18px;min-width:0}
+.tv-h h1{margin:0;font-family:'Barlow Condensed',sans-serif;font-size:40px;font-weight:800;letter-spacing:1px;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:640px}
+.tv-h .lab{font-size:20px;letter-spacing:2px;white-space:nowrap}
+.tv-h .badge{margin-left:auto;font-size:20px;letter-spacing:2px;padding:6px 14px}.tv-h .badge i{width:10px;height:10px}
+.tv-m{flex:1;display:grid;grid-template-columns:540px minmax(0,1fr);gap:28px;min-height:0}
+.tv-l{display:flex;flex-direction:column;gap:16px;min-height:0;overflow:hidden}
+.tclk{background:var(--card);border:2px solid var(--line);border-radius:14px;display:flex;flex-direction:column;align-items:center;padding:6px 0 14px}
+.tclk .lab{font-size:20px;letter-spacing:3px;font-weight:700}
+.tclk b{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:150px;line-height:.95;letter-spacing:3px;color:var(--ink);font-variant-numeric:tabular-nums}
+.tclk.last,.tclk.end{border-color:var(--red2)}.tclk.last b,.tclk.end b,.tclk.last .lab,.tclk.end .lab{color:var(--red)}
+.tclk.pause b{color:var(--mut)}
+.tclk.info b{font-size:96px;padding:12px 0 4px}
+.tmc{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 20px;display:flex;flex-direction:column;gap:6px}
+.tmc .lab{font-size:17px;letter-spacing:2px}
+.tmc .g{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:16px}
+.tmc .g span{font-size:30px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tmc .g span:first-child{text-align:right}
+.tmc .g b{font-family:'Barlow Condensed',sans-serif;font-size:52px;font-weight:800;color:#fff;background:var(--ink);border-radius:10px;padding:2px 16px;line-height:1;font-variant-numeric:tabular-nums}
+.tmc .g b.no{background:var(--line);color:var(--mut)}
+.tv-l.k .tmc{padding:8px 16px;gap:2px}.tv-l.k .tmc .lab{font-size:14px}.tv-l.k .tmc .g span{font-size:22px}.tv-l.k .tmc .g b{font-size:34px;padding:1px 12px}
+.tv-l.k .tclk b{font-size:110px}.tv-l.k .tclk.info b{font-size:72px}
+.tv-r{display:flex;flex-direction:column;gap:22px;min-height:0;overflow:hidden}
+.tgs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;align-content:start}
+.tgs.one{grid-template-columns:minmax(0,1fr)}
+.tg>.lab{font-size:24px;letter-spacing:2px;font-weight:700;color:var(--ink);padding-bottom:8px;display:block}
+.ttb{display:grid;grid-template-columns:28px minmax(0,1fr) 40px 52px 48px;align-items:center;font-size:22px;padding:10px 0;border-top:1px solid var(--line);color:var(--ink2)}
+.ttb>span:nth-child(2){white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:6px}
+.ttb.hd{font-family:'Barlow Condensed',sans-serif;font-size:16px;color:var(--mut);letter-spacing:1px;padding:0 0 6px;border:0}
+.ttb .p{text-align:right;font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:28px;color:var(--ink)}
+.ttb.q{color:var(--ink)}.ttb.q>span:first-child{color:var(--blue);font-weight:700}.ttb.q>span:nth-child(2){font-weight:600}
+.ttb.cut{border-top:1px dashed var(--dash)}
+.tgs.k{gap:14px 22px}.tgs.k .tg>.lab{font-size:18px;padding-bottom:2px}.tgs.k .ttb{font-size:17px;padding:4px 0;grid-template-columns:22px minmax(0,1fr) 30px 42px 36px}.tgs.k .ttb .p{font-size:20px}.tgs.k .ttb.hd{font-size:13px;padding-bottom:2px}
+.tbox{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 20px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 24px;font-size:20px}
+.tbox>.lab{grid-column:1/-1;font-size:17px;letter-spacing:2px;white-space:normal}
+.tbox>.lab+.lab{padding-top:6px;border-top:1px solid var(--line)}
+.tbox span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tbox b{color:var(--blue)}
+.tko{display:flex;gap:16px;flex:1;min-height:0}
+.tko .col{flex:1;display:flex;flex-direction:column;min-width:0}
+.tko .col>.lab{font-size:18px;letter-spacing:2px;font-weight:700;color:var(--ink);padding-bottom:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tko.k .col>.lab{font-size:15px;letter-spacing:1px}
+.tko .ms{flex:1;display:flex;flex-direction:column;justify-content:space-around;gap:8px}
+.km{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 12px}
+.km.now{border:2px solid var(--blue)}
+.km div{display:flex;justify-content:space-between;gap:8px;font-size:19px;padding:2px 0}
+.km div span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.km div b{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:22px;color:var(--blue);font-variant-numeric:tabular-nums}
+.km .w{font-weight:700}
+.tko.k .km div{font-size:15px;padding:0}.tko.k .km div b{font-size:17px}.tko.k .km{padding:3px 10px}
+.trk{display:flex;flex-direction:column;gap:10px}
+.trk .w1{background:var(--card);border:2px solid var(--blue);border-radius:14px;padding:18px 24px}
+.trk .w1 .lab{font-size:20px;color:var(--blue);letter-spacing:3px}
+.trk .w1 b{display:block;font-family:'Barlow Condensed',sans-serif;font-size:64px;font-weight:800;text-transform:uppercase;line-height:1}
+.trk .ri{display:flex;gap:16px;font-size:26px;padding:8px 4px;border-top:1px solid var(--line)}
+.trk.k .ri{font-size:21px;padding:5px 4px}.trk.k .w1 b{font-size:52px}
+.trk .ri span:first-child{width:36px;color:var(--blue);font-weight:700}
+.tv-f{display:flex;align-items:center;gap:24px;border-top:1px solid var(--line);padding-top:16px;min-width:0}
+.tv-f .lab{font-size:20px;letter-spacing:2px;white-space:nowrap}
+.tv-f .n{font-size:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.tv-q{margin-left:auto;display:flex;align-items:center;gap:14px;flex:none}
+.tv-q span{font-size:18px;color:var(--ink2);text-align:right;line-height:1.25}
+.qr{width:76px;height:76px;background:#fff;border:1px solid var(--line);border-radius:6px;padding:4px;display:flex}
+.qr svg{width:100%;height:100%}
+#fs{position:fixed;left:14px;top:14px;z-index:5;border:1px solid var(--btn);background:#fff;color:var(--ink2);border-radius:6px;padding:10px 14px;font-family:'Barlow Condensed',sans-serif;font-weight:700;letter-spacing:1px;font-size:15px;cursor:pointer;transition:opacity .4s}
+#fs.hide{opacity:0;pointer-events:none}
+</style>
+</head>
+<body>
+<div id="app"><div class="msg"><h2>Verbinde …</h2><p>Die Turnierdaten werden geladen.</p></div></div>
+<script>
+'use strict';
+const Q=new URLSearchParams(location.search);
+const CODE=(Q.get('t')||'').replace(/[^a-z0-9]/gi,'').slice(0,20);
+const LOCAL=Q.get('local');
+const FORCE_TV=Q.get('tv')==='1';
+const FB_V='https://www.gstatic.com/firebasejs/10.14.1/';
+const QR_JS='https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';
+let M=null,tab=null,got=0,online=true,err='',qrSvg='',lastKey='';
+
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const app=document.getElementById('app');
+const isTV=()=>FORCE_TV||(innerWidth>=1100&&innerWidth>innerHeight*1.3);
+const pad=n=>String(n).padStart(2,'0');
+function load(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('Laden fehlgeschlagen: '+src));document.head.appendChild(s)})}
+
+/* Daten */
+function setModel(m){M=m;got=Date.now();err='';draw()}
+function phoneUrl(){const u=new URL(location.href);u.searchParams.delete('tv');return u.href}
+async function makeQr(){
+  try{if(!window.qrcode)await load(QR_JS);const q=qrcode(0,'M');q.addData(phoneUrl());q.make();qrSvg=q.createSvgTag({cellSize:4,margin:0,scalable:true});if(isTV())draw()}catch(e){}
+}
+async function start(){
+  if(LOCAL){
+    const k='spielebuch_live_'+LOCAL;
+    const rd=()=>{try{const j=localStorage.getItem(k);if(j&&j!==lastKey){lastKey=j;setModel(JSON.parse(j))}else if(!j&&!M)fail('Keine Daten','Öffne das Turnier im Spielebuch auf diesem Gerät, dann erscheinen die Daten hier.')}catch(e){}};
+    addEventListener('storage',e=>{if(e.key===k)rd()});setInterval(rd,1500);rd();return;
+  }
+  if(!CODE)return fail('Kein Turnier angegeben','Scanne den QR-Code am Turnier oder öffne den Link, den du bekommen hast.');
+  const cfg=window.FIREBASE_CONFIG;
+  if(!cfg||!cfg.apiKey)return fail('Live-Ansicht nicht eingerichtet','In der Datei firebase-config.js fehlen noch die Firebase-Daten.');
+  try{
+    await load(FB_V+'firebase-app-compat.js');await load(FB_V+'firebase-firestore-compat.js');
+    if(!firebase.apps.length)firebase.initializeApp(cfg);
+    firebase.firestore().collection('turniere').doc(CODE).onSnapshot({includeMetadataChanges:true},snap=>{
+      online=!snap.metadata.fromCache;
+      if(!snap.exists){if(!M)fail('Turnier nicht gefunden','Der Link ist abgelaufen oder die Übertragung wurde gelöscht.');return}
+      const j=snap.data().json;if(j&&j!==lastKey){lastKey=j;try{setModel(JSON.parse(j))}catch(e){}}else draw();
+    },e=>{online=false;if(!M)fail('Keine Verbindung','Die Daten konnten nicht geladen werden ('+esc(e.code||e.message)+').');else draw()});
+  }catch(e){fail('Keine Verbindung','Bitte Internetverbindung prüfen und die Seite neu laden.')}
+}
+function fail(h,p){if(M)return;app.innerHTML=`<div id="ph"><div class="msg"><h2>${esc(h)}</h2><p>${p}</p></div></div>`}
+
+/* Auswertung im Viewer */
+const curP=()=>M.plan.find(p=>p.s===M.cur);
+function nextP(){return M.plan.find(p=>p.s>M.cur&&p.m.some(m=>!m.p))}
+function lastP(){const ps=M.plan.filter(p=>p.s<M.cur&&p.m.some(m=>m.p));return ps[ps.length-1]}
+function leftSec(){const c=M.clock;if(!c||c.slot!==M.cur)return null;const l=c.run?Math.max(0,(c.end-Date.now())/1000):c.left;return Math.ceil(l)}
+function clkState(){
+  const c=M.clock,s=leftSec();if(s==null)return null;
+  const t=`${Math.floor(s/60)}:${pad(s%60)}`;
+  if(s<=0)return {t:'0:00',cls:'end',st:'Abpfiff',red:1};
+  if(c.run)return s<=60?{t,cls:'last',st:'Letzte Minute',red:1}:{t,cls:'',st:'Spielzeit läuft'};
+  return c.left>=c.total?{t,cls:'pause',st:'Gleich geht’s los'}:{t,cls:'pause',st:'Pausiert'};
+}
+function phase(P){
+  if(M.fin)return 'Turnier beendet';
+  if(!P)return '';
+  const m=P.m[0];
+  if(m.st==='ko')return P.m.map(x=>x.L.replace(/ \d+$/,'')).filter((v,i,a)=>a.indexOf(v)===i).join(' · ');
+  return (M.mode==='liga'?'Spieltag':'Gruppenphase')+` · Runde ${P.s+1} von ${M.gslots||M.slots}`;
+}
+const fld=m=>M.fields>1?`${M.field} ${m.f} · `:'';
+const grpTag=m=>m.st==='g'&&M.mode!=='liga'?m.l:(m.st==='ko'?m.l:'');
+const tn=(m,s)=>m.k||m[s+'k']?esc(m[s]):`<span class="tbd">${esc(m[s])}</span>`;
+const sc=(m,s)=>m.p||m.lv?m['s'+s]:null;
+const wcls=(m,s)=>m.w===s?' w':'';
+const dt=()=>{const d=new Date(M.ts||Date.now());return pad(d.getDate())+'.'+pad(d.getMonth()+1)+'.'};
+function badge(){
+  if(LOCAL)return '<span class="badge grey"><i></i>Vorschau</span>';
+  if(M.off)return '<span class="badge grey"><i></i>Beendet</span>';
+  if(!online||(Date.now()-got>10*60e3&&!M.fin&&!(M.clock&&M.clock.run)))return '<span class="badge grey"><i></i>Offline</span>';
+  return '<span class="badge"><i></i>Live</span>';
+}
+
+/* Handy */
+function phone(){
+  const P=curP(),N=nextP(),cs=clkState();
+  let h=`<div id="ph"><header class="ph-h"><div><span class="lab">${esc(M.sport)} · ${dt()}</span><h1>${esc(M.name)}</h1></div>${badge()}</header>`;
+  if(M.fin){
+    h+=`<div class="win"><span class="lab">Turniersieger</span><b>${esc(M.rank[0])}</b></div>`;
+  }else if(P){
+    h+=`<div class="stage"><div class="rl"><span class="lab">Runde ${P.s+1} · ${P.t} Uhr</span><span class="st${cs&&cs.red?' red':''}" id="cst">${cs?cs.st:esc(phase(P).split(' · ')[0])}</span></div>`;
+    if(cs)h+=`<div class="clk ${cs.cls}" id="clk"><b id="ct">${cs.t}</b></div>`;
+    h+=`<div class="mcs">${P.m.map(m=>`<div class="mc"><span class="lab">${esc(fld(m)+(grpTag(m)||m.L))}</span>${['a','b'].map(s=>`<div class="tr"><span class="${wcls(m,s).trim()}">${tn(m,s)}</span><b class="${sc(m,s)==null?'no':''}">${sc(m,s)??'–'}</b></div>`).join('')}</div>`).join('')}</div></div>`;
+  }
+  const tabs=[];if(M.groups.length)tabs.push(['tab',M.mode==='liga'?'Tabelle':'Tabellen']);tabs.push(['plan','Spielplan']);if(M.ko.length)tabs.push(['ko','K.-o.']);
+  if(!tab||!tabs.some(t=>t[0]===tab))tab=(P&&P.m[0].st==='ko'&&M.ko.length)||!M.groups.length?(M.ko.length?'ko':'plan'):'tab';
+  if(M.fin)h+=`<div class="sec"><span class="lab">Endstand</span>${M.rank.map((t,i)=>`<div class="tb${i<3?' q':''}" style="grid-template-columns:30px minmax(0,1fr)"><span>${i+1}</span><span>${esc(t)}</span></div>`).join('')}</div>`;
+  h+=`<div class="tabs">${tabs.map(([k,l])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';draw()">${l}</button>`).join('')}</div>`;
+  if(tab==='tab')h+=M.groups.map(g=>`<div class="sec"><span class="lab">${esc(g.n)}</span><div class="tb hd"><span>#</span><span>Team</span><span>Sp</span><span>Diff</span><span class="p" style="font-size:13px;font-weight:600;color:var(--mut)">Pkt</span></div>${rows(g,'tb')}</div>`).join('');
+  else if(tab==='plan')h+=`<div class="sec">${M.plan.map(p=>`<div class="rd${p.s===M.cur&&!M.fin?' now':''}"${p.s===M.cur?' id="nowr"':''}><div class="rh"><span class="lab">Runde ${p.s+1} · ${p.t} Uhr</span>${p.s===M.cur&&!M.fin?'<span class="pill">JETZT</span>':''}</div>${p.m.map(prow).join('')}</div>`).join('')}</div>`;
+  else h+=`<div class="sec">${M.ko.map(r=>`<span class="lab">${esc(r.n)}</span><div class="rd">${r.m.map(prow).join('')}</div>`).join('')}</div>`;
+  if(N&&!M.fin)h+=`<div class="foot"><span class="lab">Als Nächstes · ${N.t} Uhr</span>${N.m.map(m=>`<div class="r"><span>${esc(fld(m))}${tn(m,'a')} – ${tn(m,'b')}</span><span>${esc(grpTag(m))}</span></div>`).join('')}</div>`;
+  h+=`<div class="upd" id="upd">${updTxt()}</div></div>`;
+  return h;
+}
+function rows(g,c){
+  return g.rows.map((r,i)=>{const d=r.gf-r.ga,q=g.adv&&i<g.adv;return `<div class="${c}${q?' q':''}${g.adv&&i===g.adv?' cut':''}"><span>${i+1}</span><span>${esc(r.t)}</span><span class="num">${r.sp}</span><span class="num">${d>0?'+'+d:d<0?'−'+(-d):0}</span><span class="p">${r.p}</span></div>`}).join('');
+}
+function prow(m){
+  const a=sc(m,'a'),b=sc(m,'b'),cls=m.lv&&!m.p?'l':a!=null?'d':'o';
+  const meta=[fld(m).replace(/ · $/,''),M.mode==='gruppen'&&m.st==='g'?m.l:'',m.pen&&m.p?'n. '+(M.unit==='Tore'?'Elfmeterschießen':'Entscheidung'):'',m.lv&&!m.p?'läuft':''].filter(Boolean).join(' · ');
+  return `<div class="pr"><span class="a${wcls(m,'a')}">${tn(m,'a')}</span><span class="s ${cls}">${a!=null?a+' : '+b:'– : –'}</span><span class="b${wcls(m,'b')}">${tn(m,'b')}</span>${meta?`<span class="m">${esc(meta)}</span>`:''}</div>`;
+}
+function updTxt(){
+  const s=Math.round((Date.now()-got)/1000);
+  if(LOCAL)return 'Vorschau auf diesem Gerät';
+  return M.off?'Die Übertragung wurde beendet.':online?(s<8?'Aktualisiert sich automatisch':`Aktualisiert sich automatisch · zuletzt vor ${s<60?s+' Sek.':Math.round(s/60)+' Min.'}`):'Keine Verbindung – es wird weiter versucht';
+}
+
+/* Fernseher */
+function tv(){
+  const P=curP(),N=nextP(),L=lastP(),cs=clkState(),ko=P&&P.m[0].st==='ko';
+  let h=`<div id="tvw"><div id="tv"><div class="tv-h"><h1>${esc(M.name)}</h1><span class="lab">${esc(phase(P))}</span>${badge()}</div><div class="tv-m">`;
+  // links
+  const many=P&&P.m.length>3;
+  h+=`<div class="tv-l${many?' k':''}">`;
+  if(M.fin){const fm=M.ko.length?M.ko.slice().reverse():[];const show=fm.length?[M.ko.find(r=>!r.third&&r.n==='Finale'),M.ko.find(r=>r.third)].filter(Boolean):[];
+    h+=show.length?show.map(r=>r.m.map(m=>`<div class="tmc"><span class="lab">${esc(r.n)}${m.pen?' · nach Entscheidung':''}</span><div class="g"><span class="${wcls(m,'a').trim()}">${esc(m.a)}</span><b>${m.sa} : ${m.sb}</b><span class="${wcls(m,'b').trim()}">${esc(m.b)}</span></div></div>`).join('')).join(''):`<div class="tclk info"><span class="lab">Turnier beendet</span><b>${M.plan.reduce((n,p)=>n+p.m.length,0)} Spiele</b></div>`;}
+  else if(P){
+    h+=cs?`<div class="tclk ${cs.cls}" id="clk"><span class="lab" id="cst">${cs.st}</span><b id="ct">${cs.t}</b></div>`:`<div class="tclk info"><span class="lab">Runde ${P.s+1}</span><b>${P.t} Uhr</b></div>`;
+    h+=P.m.map(m=>`<div class="tmc"><span class="lab">${esc(M.fields>1?`${M.field} ${m.f}${grpTag(m)?' · '+(m.st==='g'?'Gruppe '+m.l.replace('Gr. ',''):m.L):''}`:(m.st==='g'&&M.mode!=='liga'?'Gruppe '+m.l.replace('Gr. ',''):m.L))}</span><div class="g"><span class="${wcls(m,'a').trim()}">${tn(m,'a')}</span><b class="${sc(m,'a')==null?'no':''}">${sc(m,'a')??'–'} : ${sc(m,'b')??'–'}</b><span class="${wcls(m,'b').trim()}">${tn(m,'b')}</span></div></div>`).join('');
+  }
+  h+=`</div><div class="tv-r" id="tvr">`;
+  // rechts
+  if(M.fin){
+    h+=`<div class="trk${M.rank.length>6?' k':''}"><div class="w1"><span class="lab">Turniersieger</span><b>${esc(M.rank[0])}</b></div>${M.rank.slice(1,M.rank.length>9?7:9).map((t,i)=>`<div class="ri"><span>${i+2}.</span><span>${esc(t)}</span></div>`).join('')}</div>`;
+  }else if(ko||!M.groups.length){
+    const rs=M.ko.filter(r=>!r.third),th=M.ko.find(r=>r.third),k=rs.length>3||(rs.length&&rs[0].m.length>4);
+    h+=`<div class="tko${k?' k':''}">${rs.map(r=>`<div class="col"><span class="lab">${esc(r.n)}</span><div class="ms">${r.m.map(km).join('')}${th&&r===rs[rs.length-1]?`<span class="lab" style="padding-top:10px">${esc(th.n)}</span>${th.m.map(km).join('')}`:''}</div></div>`).join('')}</div>`;
+  }else{
+    const g=M.groups,k=g.length>2||g.some(x=>x.rows.length>(g.length===1?8:5));
+    h+=`<div class="tgs${g.length===1?' one':''}${k?' k':''}">${g.map(x=>`<div class="tg"><span class="lab">${esc(x.n)}</span><div class="ttb hd"><span>#</span><span>Team</span><span>Sp</span><span>Diff</span><span style="text-align:right">Pkt</span></div>${rows(x,'ttb')}</div>`).join('')}</div>`;
+    const ko1=M.ko.length?M.ko[0]:null;
+    if(L||ko1)h+=`<div class="tbox" id="tlast">${L?`<span class="lab">Zuletzt · Runde ${L.s+1}</span>${L.m.map(m=>`<span>${esc(m.a)} <b>${m.p?m.sa+' : '+m.sb:'– : –'}</b> ${esc(m.b)}</span>`).join('')}`:''}${ko1?`<span class="lab">${esc(ko1.n)} ab ${esc(ko1.t)} Uhr · ${ko1.m.map(m=>esc(m.a.replace('Gruppe ',''))+' – '+esc(m.b.replace('Gruppe ',''))).join(' · ')}</span>`:''}</div>`;
+  }
+  h+=`</div></div><div class="tv-f">`;
+  if(N&&!M.fin)h+=`<span class="lab">Als Nächstes ${N.t}</span>`+N.m.slice(0,3).map(m=>`<span class="n">${esc(fld(m))}<b>${tn(m,'a')} – ${tn(m,'b')}</b></span>`).join('');
+  else if(M.fin)h+=`<span class="lab">Danke fürs Mitspielen</span>`;
+  h+=(LOCAL?'':`<div class="tv-q"><span>Live-Ergebnisse<br>aufs Handy</span><div class="qr">${qrSvg}</div></div>`)+`</div></div></div>`;
+  h+=`<button id="fs" onclick="full()">VOLLBILD</button>`;
+  return h;
+}
+function km(m){
+  return `<div class="km${m.lv&&!m.p?' now':''}">${['a','b'].map(s=>`<div><span class="${wcls(m,s).trim()}">${tn(m,s)}</span><b>${sc(m,s)??''}</b></div>`).join('')}</div>`;
+}
+function fit(){
+  const t=document.getElementById('tv');if(!t)return;
+  t.style.transform=`scale(${Math.min(innerWidth/1280,innerHeight/720)})`;
+  const r=document.getElementById('tvr'),l=document.getElementById('tlast');
+  if(r&&l){l.style.display='';if(r.scrollHeight>r.clientHeight+2)l.style.display='none'}
+}
+function full(){const d=document.documentElement;(d.requestFullscreen||d.webkitRequestFullscreen||(()=>{})).call(d);hideFs()}
+let fsT=null;function hideFs(){const b=document.getElementById('fs');if(b)b.classList.add('hide')}
+function showFs(){const b=document.getElementById('fs');if(!b||document.fullscreenElement)return;b.classList.remove('hide');clearTimeout(fsT);fsT=setTimeout(hideFs,3000)}
+
+/* Zeichnen */
+function draw(){
+  if(!M)return;
+  const y=scrollY,T=isTV();
+  document.title=M.name+' · live';
+  app.innerHTML=T?tv():phone();
+  if(T){fit();showFs();if(!qrSvg&&!LOCAL)makeQr()}else scrollTo(0,y);
+}
+function tick(){
+  if(!M)return;
+  const cs=clkState(),ct=document.getElementById('ct'),ck=document.getElementById('clk'),st=document.getElementById('cst');
+  if(cs&&ct){ct.textContent=cs.t;if(ck)ck.className=(isTV()?'tclk ':'clk ')+cs.cls;if(st){st.textContent=cs.st;if(!isTV())st.className='st'+(cs.red?' red':'')}}
+  const u=document.getElementById('upd');if(u)u.textContent=updTxt();
+}
+setInterval(tick,250);
+let rT=null;addEventListener('resize',()=>{clearTimeout(rT);rT=setTimeout(draw,120)});
+addEventListener('mousemove',showFs);
+let wl=null;async function wake(){try{if(navigator.wakeLock&&isTV()&&document.visibilityState==='visible')wl=await navigator.wakeLock.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',wake);addEventListener('click',wake);
+start();wake();
+</script>
+</body>
+</html>
